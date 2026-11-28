@@ -1,0 +1,17 @@
+[
+  {
+    "edition_id":"E1", "revision_id":"R1", "region":[[1,0],[0,0]],
+    "palette":["red","white","blue"],
+    "layers":[
+      [{"cell":[0,0],"color":"red"},{"cell":[1,0],"color":"white"}],
+      [{"cell":[0,0],"color":null},{"cell":[1,0],"color":"blue"}]
+    ]
+  },
+  {
+    "edition_id":"E2", "revision_id":"R2", "region":[[0,0],[1,0]],
+    "palette":["red","white","blue"],
+    "layers":[
+      [{"cell":[0,0],"color":"white"},{"cell":[1,0],"color":"red"}]
+    ]
+  }
+]

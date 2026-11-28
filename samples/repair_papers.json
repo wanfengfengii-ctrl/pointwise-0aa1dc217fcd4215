@@ -1,0 +1,22 @@
+{
+  "edition": {
+    "edition_id": "E-R", "revision_id": "R-Repair", "region": [[0, 0], [1, 0]],
+    "palette": ["white", "blue", "red", "black"],
+    "layers": [[{"cell": [0, 0], "color": "white"}, {"cell": [1, 0], "color": "red"}]]
+  },
+  "papers": {
+    "P": {"base_color": "white", "top_color": "blue", "artwork_layer": "base", "mark": "white", "cover_color": null},
+    "Q": {"base_color": "white", "top_color": "blue", "artwork_layer": "top", "mark": "black", "cover_color": "white"},
+    "S": {"base_color": "white", "top_color": "blue", "artwork_layer": "top", "mark": "white", "cover_color": "white"},
+    "D": {"base_color": "white", "top_color": "blue", "artwork_layer": "base", "mark": "white", "cover_color": "white"},
+    "U": {"base_color": "white", "top_color": "blue", "artwork_layer": "base", "mark": "white", "cover_color": "black"},
+    "V": {"base_color": "red", "top_color": "blue", "artwork_layer": "base", "mark": "white", "cover_color": "white"}
+  },
+  "cases": [
+    {"name": "split_corner", "papers": ["P", "Q"], "states": ["P", "Q"], "allow_cover_edge": true},
+    {"name": "same_corner", "papers": ["S"], "states": ["P", "S"], "allow_cover_edge": true},
+    {"name": "both_cover", "papers": ["D"], "states": ["D", "Q"], "allow_cover_edge": true},
+    {"name": "face_after_peel", "papers": ["U", "V"], "states": ["U", "V"], "allow_cover_edge": true},
+    {"name": "bare_only", "papers": ["P"], "states": ["P", "Q"], "allow_cover_edge": false}
+  ]
+}

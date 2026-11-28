@@ -1,0 +1,4 @@
+{
+  "classes": [{"class_id":"C","title":"周末双色版画"},{"class_id":"C2","title":"周日加开班"}],
+  "papers": [{"paper_id":"P","class_id":"C"},{"paper_id":"Q","class_id":"C"},{"paper_id":"R","class_id":"C2"}]
+}
