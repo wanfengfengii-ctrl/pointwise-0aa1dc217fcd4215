@@ -5,6 +5,7 @@ from orders.papers import init_papers, register_class, register_paper
 from orders.reconcile import get_pickup_ack, init_pickup_acks, record_pickup_ack
 from proof.artwork import init_artworks
 from proof.editions import freeze_edition, get_edition, init_editions
+from repair.permits import get_repair_record, init_repair_permits, issue_repair
 from workshop import (
     Problem, array, atomic, database, dumps, identifier, json_server, loads,
     missing, object_fields, run_server, service_parser,
@@ -17,6 +18,7 @@ def init_order_schema(db):
     init_papers(db)
     init_orders(db)
     init_pickup_acks(db)
+    init_repair_permits(db)
 
 
 def initialize_order_counter(db_path):
@@ -46,6 +48,8 @@ def dispatch_order_request(db, method, path, raw=None):
             return freeze_edition(db, raw).to_json()
         if path == '/orders':
             return issue_order(db, raw).to_json()
+        if path == '/repair-orders':
+            return issue_repair(db, raw)
     parts = path.split('/')
     match method, parts:
         case 'GET', ['', 'editions', edition_id]:
@@ -65,6 +69,11 @@ def dispatch_order_request(db, method, path, raw=None):
             }
         case 'POST', ['', 'orders', order_id, 'pickup-ack']:
             return record_pickup_ack(db, identifier(order_id, 'order_id'), raw).to_json()
+        case 'GET', ['', 'repair-orders', repair_id]:
+            record = get_repair_record(db, identifier(repair_id, 'repair_id'))
+            if record is None:
+                raise missing('repair order is unknown')
+            return record.response()
         case _:
             raise missing('unknown order counter route')
 

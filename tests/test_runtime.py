@@ -158,6 +158,98 @@ def run_day(directory):
     print('POINTWISE_SCENARIO ' + json.dumps(marker, ensure_ascii=False, separators=(',', ':')), flush=True)
 
 
+def run_repair_day(directory):
+    """Demonstrate a one-cell repair end to end across the three stations."""
+    from tests.test_repair import running as repair_running, ok as repair_ok
+
+    counter_db, bench_db = directory / 'repair-counter.sqlite', directory / 'repair-bench.sqlite'
+    samples = sample('repair_papers.json')
+    import_sample(counter_db, {'classes': [{'class_id': 'CR', 'title': '返修班'}],
+                               'papers': [{'paper_id': 'P', 'class_id': 'CR'},
+                                          {'paper_id': 'Q', 'class_id': 'CR'}]})
+    fixtures = {'papers': {name: samples['papers'][name] for name in ('P', 'Q')}}
+    with repair_running(serve_bench_station, bench_db, repair_fixtures=fixtures) as bench:
+        with repair_running(serve_order_counter, counter_db) as orders:
+            repair_ok(orders, 'POST', '/editions', samples['edition'])
+            packets = {}
+            for paper in ('P', 'Q'):
+                packets[paper] = repair_ok(orders, 'POST', '/orders', {
+                    'order_id': f'O-{paper}', 'paper_id': paper, 'edition_id': 'E-R',
+                })
+                repair_ok(bench, 'POST', '/bench/pickups', {'packet': packets[paper], 'paper_id': paper})
+            permits = {}
+            for paper in ('P', 'Q'):
+                permits[paper] = repair_ok(orders, 'POST', '/repair-orders', {
+                    'repair_id': f'R-{paper}', 'paper_id': paper, 'edition_id': 'E-R',
+                    'cell': [0, 0], 'allow_cover_edge': True,
+                    'states': [samples['papers']['P'], samples['papers']['Q']],
+                })['permit']
+            blue_press = {}
+            for paper in ('P', 'Q'):
+                blue_press[paper] = repair_ok(bench, 'POST', '/bench/impressions', {
+                    'order_id': f'O-{paper}', 'operation_id': f'J-{paper}',
+                    'cells': [{'cell': [0, 0], 'layers': ['blue']},
+                              {'cell': [1, 0], 'layers': ['red']}],
+                })
+        # The order counter is closed; all further repair work is offline.
+        def act(permit, paper, operation, action):
+            return repair_ok(bench, 'POST', f"/bench/repairs/{permit['repair_id']}/actions", {
+                'permit': permit, 'paper_id': paper, 'operation_id': operation, 'action': action,
+            })
+        p_probe = act(permits['P'], 'P', 'P1', 'probe')
+        p_peel = act(permits['P'], 'P', 'P2', 'peel')
+        q_probe = act(permits['Q'], 'Q', 'Q1', 'probe')
+        q_cover = act(permits['Q'], 'Q', 'Q2', 'cover')
+    with repair_running(serve_delivery_counter, counter_db) as delivery:
+        for paper, receipt in (('P', p_peel['receipt']), ('Q', q_cover['receipt'])):
+            repair_ok(delivery, 'POST', '/inspections', {
+                'paper_id': paper, 'inspection_id': f'I-{paper}', 'receipt': blue_press[paper],
+                'observations': [face(0, 'blue'), face(1, 'red')],
+            })
+            repair_ok(delivery, 'POST', f'/deliveries/{paper}/repair-receipt', receipt)
+            status, _ = request(delivery, 'POST', '/deliveries', release_body(paper, f'I-{paper}'))
+            if status != 200:
+                raise AssertionError(f'repair delivery for {paper} returned {status}')
+        p_lookup = repair_ok(delivery, 'GET', '/deliveries/P')
+        q_lookup = repair_ok(delivery, 'GET', '/deliveries/Q')
+        report = repair_ok(delivery, 'GET', '/classes/CR/deliveries')
+    expected = {
+        'P_probe': ('white', [0, 0]),
+        'P_peel': {'color': 'white', 'cover_edge': False},
+        'Q_probe': ('black', [0, 0]),
+        'Q_cover': {'color': 'white', 'cover_edge': True},
+        'P_target': 'white', 'Q_target': 'white',
+        'delivered': ['P', 'Q'],
+        'P_repair_receipt': p_peel['receipt'],
+        'Q_repair_receipt': q_cover['receipt'],
+    }
+    actual = {
+        'P_probe': (p_probe['step']['corner_mark'], [0, 0]),
+        'P_peel': p_peel['step']['face'],
+        'Q_probe': (q_probe['step']['corner_mark'], [0, 0]),
+        'Q_cover': q_cover['step']['face'],
+        'P_target': p_peel['step']['face']['color'],
+        'Q_target': q_cover['step']['face']['color'],
+        'delivered': [entry['receipt']['paper_id'] for entry in report['deliveries']],
+        'P_repair_receipt': p_lookup['repair_receipt'],
+        'Q_repair_receipt': q_lookup['repair_receipt'],
+    }
+    if expected != actual:
+        raise AssertionError({'expected': expected, 'actual': actual})
+    marker = {
+        'case_id': 'repair',
+        'input': {'edition': samples['edition'], 'states': fixtures['papers']},
+        'expected': {k: v for k, v in expected.items() if not k.endswith('_receipt')},
+        'actual': {k: v for k, v in actual.items() if not k.endswith('_receipt')},
+        'code_paths': ['repair/model.py', 'repair/permits.py', 'repair/bench.py',
+                       'repair/delivery_gate.py', 'bench/station.py', 'delivery/release.py'],
+        'oracle': ('同一张蓝面、白底与黑角。P 试揭读白角后揭层露白；Q 读黑角后覆贴白。'
+                   '两者各自核收完工原执，凭本纸检查签交，第二格原检查照常查回。'),
+    }
+    print('POINTWISE_SCENARIO ' + json.dumps(marker, ensure_ascii=False, separators=(',', ':')),
+          flush=True)
+
+
 class WorkflowCase(unittest.TestCase):
     def setUp(self):
         workspace = TemporaryDirectory()
@@ -188,6 +280,9 @@ class WorkflowCase(unittest.TestCase):
 class RuntimeTests(WorkflowCase):
     def test_v8_end_to_end_day(self):
         run_day(self.directory)
+
+    def test_repair_day_end_to_end(self):
+        run_repair_day(self.directory)
 
     def test_v8_reopen_init_and_sample_conflict(self):
         seed = sample('register.json')
@@ -226,3 +321,4 @@ class RuntimeTests(WorkflowCase):
 if __name__ == '__main__':
     with TemporaryDirectory() as directory:
         run_day(Path(directory))
+        run_repair_day(Path(directory))

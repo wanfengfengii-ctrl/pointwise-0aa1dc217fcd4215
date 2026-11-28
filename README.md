@@ -46,6 +46,12 @@ python3 -B -m delivery.counter --db counter.sqlite serve --port 8103
 | 签交 | `POST /deliveries` | `paper_id, inspection_id`，签交或返回本纸原首执 |
 | 签交 | `GET /deliveries/{paper_id}` | 返回 `receipt, edition` |
 | 签交 | `GET /classes/{class_id}/deliveries` | 返回 `class, count, deliveries`，按签交序列排列 |
+| 领单 | `POST /repair-orders` | `repair_id, paper_id, edition_id, cell, allow_cover_edge, states`，签发单纸单格许可 |
+| 领单 | `GET /repair-orders/{repair_id}` | 返回许可与当前进度（`pending`/`repaired`） |
+| 实压 | `POST /bench/repairs/{repair_id}/actions` | `permit, paper_id, operation_id, action`，办理一步并返回 `step, next_actions, complete, receipt` |
+| 实压 | `GET /bench/repairs/{repair_id}` | 按返修单查本台办理结果与实作步骤 |
+| 签交 | `POST /deliveries/{paper_id}/repair-receipt` | 请求体为完工原执本人，核收后补足返修格签交依据 |
+| 签交 | `GET /repair-orders/{repair_id}` | 与领单台同形，返回许可与当前进度 |
 
 `region` 是非空 `[x,y]` 坐标数组，层序和坐标分开。`palette` 列出可用墨色。`layers` 为从底向顶的数组，每层是零个或多个 `{"cell":[x,y],"color":"red"}` 格位。层位省略或颜色为 `null` 时保留下方颜色。全部层位为空，面色为 `null`。同层重复格及声明区外格返回 422。冻结面色是完整的 `[{"cell":[x,y],"color":...}]`，按行再按列顺序输出。
 
@@ -65,7 +71,7 @@ python3 -B -m delivery.counter --db counter.sqlite serve --port 8103
 
 ### 实压台
 
-纸须由本站按原领单点收。`POST /bench/repairs/{repair_id}/actions` 接受 `permit, paper_id, operation_id, action`，其中 `paper_id` 为现场纸号。动作名为 `probe`、`peel`、`cover`，分别是试揭、揭除表层、覆贴。第一次取证和后续实作均可在领单台停服时进行。办成后返回 `step, next_actions, complete, receipt`。`step` 记录 `operation_id, action, face, corner_mark`，其中 `face` 包含 `color, cover_edge`。角标只出现在实际试揭的该步，其余步的 `corner_mark` 为 `null`。未完工须有可继续完成的动作。完工时后续动作为空并给出完工原执。允许给出一条可兑现路线，也允许现场在多个准许动作中选择。
+纸须由本站按原领单点收。`POST /bench/repairs/{repair_id}/actions` 接受 `permit, paper_id, operation_id, action`，其中 `paper_id` 为现场纸号。动作名为 `probe`、`peel`、`cover`，分别是试揭、揭除表层、覆贴。第一次取证和后续实作均可在领单台停服时进行。办成后返回 `step, next_actions, complete, receipt`。`step` 记录 `operation_id, action, face, corner_mark`，其中 `face` 包含 `color, cover_edge`。角标只出现在实际试揭的该步，其余步的 `corner_mark` 为 `null`。未完工须有可继续完成的动作。完工时后续动作为空并给出完工原执。允许给出一条可兑现路线，也允许现场在多个准许动作中选择。`GET /bench/repairs/{repair_id}` 按返修单返回本台已办结果：未完工时给出 `status: pending`、携带的许可与已作 `steps`，完工后给出 `status: repaired` 与完工原执。
 
 台面动作使用实际纸张读数。首次到台的几个可能纸况应当来自原许可登记，实际是哪一个只由台面决定。模拟实纸由实压台启动时通过 `serve --repair-fixtures <文件>` 加载，文件的 `papers` 对象按实纸号提供 `PaperTable` 的起始配置。动作请求无需提交纸层、猜测角标或面色。试揭不改变面色。揭除后可见底色，试纸角同时消失。覆贴永久封住当前层和试纸角。带画表层不可揭除。只有保画且实见表面满足本纸目标和边缘核准才可完工。
 

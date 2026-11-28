@@ -57,3 +57,29 @@ class PaperTable:
 
     def artwork_intact_for_test(self):
         return self._artwork == 'base' or not self._peeled
+
+    def snapshot(self):
+        return {
+            'base_color': self._base,
+            'top_color': self._top,
+            'artwork_layer': self._artwork,
+            'mark': self._mark,
+            'cover_color': self._cover,
+            'peeled': self._peeled,
+            'sealed': self._sealed,
+            'tested': self._tested,
+        }
+
+    @classmethod
+    def restore(cls, snapshot):
+        table = cls(
+            base_color=snapshot['base_color'],
+            top_color=snapshot['top_color'],
+            artwork_layer=snapshot['artwork_layer'],
+            mark=snapshot['mark'],
+            cover_color=snapshot['cover_color'],
+        )
+        table._peeled = bool(snapshot.get('peeled', False))
+        table._sealed = bool(snapshot.get('sealed', False))
+        table._tested = bool(snapshot.get('tested', False))
+        return table
